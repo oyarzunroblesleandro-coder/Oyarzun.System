@@ -4,7 +4,7 @@ module.exports=async(req,res)=>{
 res.setHeader('Cache-Control','private, no-store')
 const {GH_CLIENT_ID:id,GH_CLIENT_SECRET:secret,SITE_ORIGIN:origin}=process.env
 const deny=()=>res.status(403).send('Acceso restringido al titular.')
-if(!id||!secret||!origin||'https://'+req.headers.host!==origin)return deny()
+if(!id||!secret||origin!=='https://oyarzun-system.vercel.app'||'https://'+req.headers.host!==origin)return deny()
 const url=new URL(req.url,origin), q=url.searchParams
 const key=crypto.createHash('sha256').update(secret).digest()
 function cookie(name,data,ttl){
@@ -37,16 +37,21 @@ return redirect('https://github.com/login/oauth/authorize?'+new URLSearchParams(
 const exchange=req.method==='GET'&&q.has('code')
 if(exchange){
 if(!q.get('state')||q.get('state')!==read('state'))return deny()
-const r=await fetch('https://github.com/login/oauth/access_token',{method:'POST',headers:{Accept:'application/json'},body:new URLSearchParams({client_id:id,client_secret:secret,code:q.get('code'),redirect_uri:callback})})
+const r=await fetch('https://github.com/login/oauth/access_token',{method:'POST',redirect:'error',headers:{Accept:'application/json'},body:new URLSearchParams({client_id:id,client_secret:secret,code:q.get('code'),redirect_uri:callback})})
 token=(await r.json()).access_token
 }
+if(exchange&&!token)return deny()
 if(!token){
 if(req.method==='POST'||exchange||q.has('data'))return deny()
 return res.status(401).send('<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width"><link rel=stylesheet href=/style.css><header>Oyarzun.System · Editor</header><a class=cta href="/admin?login">Ingresar con GitHub</a>')
 }
-const gh=(path,options={})=>fetch('https://api.github.com'+path,{...options,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json','User-Agent':'Oyarzun-System'}})
+const gh=(path,options={})=>fetch('https://api.github.com'+path,{...options,redirect:'error',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json','User-Agent':'Oyarzun-System'}})
 const user=await gh('/user')
 if(!user.ok||(await user.json()).id!==248107007)return deny()
+const repo=await gh('/repos/oyarzunroblesleandro-coder/Oyarzun.System')
+if(!repo.ok)return deny()
+const metadata=await repo.json()
+if(metadata.id!==1500178049||metadata.owner?.id!==248107007||metadata.full_name!=='oyarzunroblesleandro-coder/Oyarzun.System'||metadata.default_branch!=='main'||metadata.permissions?.push!==true)return deny()
 if(exchange){cookie('session',token,3600);return redirect('/admin')}
 if(req.method==='GET'){
 if(q.has('data')){
